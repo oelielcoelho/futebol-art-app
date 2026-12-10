@@ -1,0 +1,40 @@
+name: Publish FUTEBOL ART.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Baixar os arquivos do repositório
+        uses: actions/checkout@v6
+      - name: Preparar GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Montar o site
+        run: |
+          mkdir -p _site
+          cp index.html apple-touch-icon1.png supabase-config.js _site/
+      - name: Enviar os arquivos do site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Publicar site
+        id: deployment
+        uses: actions/deploy-pages@v4
