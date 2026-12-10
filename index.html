@@ -255,11 +255,11 @@ let cloudStateKeys=[...allCloudStateKeys];
 function authMessage(message,isError=false){const el=$('#authMessage');if(el){el.textContent=message||'';el.style.color=isError?'var(--red)':'var(--green)'}}
 function showAuthGate(message='',passwordFlow=false,pending=false){$('#authGate').classList.remove('hidden');$('#loginForm').classList.toggle('hidden',passwordFlow||pending);$('#setPasswordForm').classList.toggle('hidden',!passwordFlow);$('#pendingAccess').classList.toggle('hidden',!pending);$('#authTitle').textContent=pending?'Acesso aguardando aprovação':passwordFlow?'Defina sua senha':'Entre na sua conta';$('#authSubtitle').textContent=pending?'Um responsável precisa liberar esta conta.':passwordFlow?'Escolha uma senha para acessar sua conta.':'Acesse seus jogadores e partidas sincronizados.';authMessage(pending?'':message,true)}
 function setCloudStatus(message,error=false){const el=$('#syncIndicator');if(!el)return;el.textContent=message;el.classList.remove('hidden');el.style.color=error?'var(--red)':'var(--muted)'}
-function defaultCloudState(user){return {players:[],theme:'light',settings:{keepers:true,balance:true,positions:true},teamSize:6,teams:null,history:[],profile:{name:user.user_metadata?.display_name||user.email?.split('@')[0]||'Usuário',photo:'',email:user.email||''},financeTransactions:[],financeSettings:{monthlyAmount:0,casualAmount:0}}}
+function defaultCloudState(user){return {players:[],theme:'light',settings:{keepers:true,balance:true,positions:true},teamSize:6,teams:false,history:[],profile:{name:user.user_metadata?.display_name||user.email?.split('@')[0]||'Usuário',photo:'',email:user.email||''},financeTransactions:[],financeSettings:{monthlyAmount:0,casualAmount:0}}}
 function readStoredValue(prefix,key){try{const value=localStorage.getItem(prefix+key);return value===null?undefined:JSON.parse(value)}catch{return undefined}}
 function stableJSON(value){if(Array.isArray(value))return `[${value.map(stableJSON).join(',')}]`;if(value&&typeof value==='object')return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stableJSON(value[key])}`).join(',')}}`;return JSON.stringify(value)}
 function sameJSON(a,b){return stableJSON(a)===stableJSON(b)}
-async function persistInitialState(userId,values){const rows=cloudStateKeys.map(key=>({user_id:userId,state_key:key,data:values[key],updated_at:new Date().toISOString()}));const {error}=await authClient.from('user_state').upsert(rows,{onConflict:'user_id,state_key'});if(error)throw error}
+function cloudStateData(key,value){if(value===null||value===undefined){if(key==='teams')return false;throw new Error(`O estado ${key} está vazio e não pode ser sincronizado.`)}return value} async function persistInitialState(userId,values){const rows=cloudStateKeys.map(key=>({user_id:userId,state_key:key,data:cloudStateData(key,values[key]),updated_at:new Date().toISOString()}));const {error}=await authClient.from('user_state').upsert(rows,{onConflict:'user_id,state_key'});if(error)throw error}
 async function hydrateCloudUser(user){
   if(!user||!authClient)return;
   if(cloudSyncReady&&activeCloudUserId===user.id)return;
@@ -302,7 +302,7 @@ async function hydrateCloudUser(user){
       }
       for(const key of cloudStateKeys){if(Object.prototype.hasOwnProperty.call(remote,key))values[key]=remote[key];const local=readStoredValue(scopedPrefix,key);if(!sameJSON(local,values[key]))shouldReload=true;localStorage.setItem(scopedPrefix+key,JSON.stringify(values[key]))}
       localStorage.setItem('futebolArt.activeUser',user.id);if(storagePrefix!==scopedPrefix)shouldReload=true;storagePrefix=scopedPrefix;
-      const missing=cloudStateKeys.filter(key=>!Object.prototype.hasOwnProperty.call(remote,key)).map(key=>({user_id:user.id,state_key:key,data:values[key],updated_at:new Date().toISOString()}));
+      const missing=cloudStateKeys.filter(key=>!Object.prototype.hasOwnProperty.call(remote,key)).map(key=>({user_id:user.id,state_key:key,data:cloudStateData(key,values[key]),updated_at:new Date().toISOString()}));
       if(missing.length){const {error:writeError}=await authClient.from('user_state').upsert(missing,{onConflict:'user_id,state_key'});if(writeError)throw writeError}
     }
     if(cloudRole==='user'){
